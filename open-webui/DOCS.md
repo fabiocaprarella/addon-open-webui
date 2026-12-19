@@ -2,7 +2,9 @@
 
 ## Overview
 
-Open WebUI is an extensible, self-hosted interface for AI that adapts to your workflow, all while operating entirely offline. It provides a user-friendly interface for interacting with various AI models and services.
+Open WebUI is an extensible, self-hosted interface for AI that adapts to your workflow, all while operating entirely offline.
+
+This fork mounts Home Assistant's `/ssl` folder read-only inside the add-on, so Open WebUI can serve direct HTTPS with the same certificate used by Home Assistant and Jellyfin. It also uses an HTTPS-aware container healthcheck and stores the generated Open WebUI secret key in the persistent add-on data folder.
 
 ## Installation
 
@@ -10,8 +12,8 @@ Follow these steps to install the add-on:
 
 1. Navigate to the Home Assistant Add-on Store
 2. Click on the three dots in the upper right corner and select "Repositories"
-3. Add the repository URL: `https://github.com/lindehoff/addon-open-webui`
-4. Find the "Open WebUI" add-on in the list and click on it
+3. Add the repository URL: `https://github.com/fabiocaprarella/addon-open-webui`
+4. Find the "Open WebUI (SSL fork)" add-on in the list and click on it
 5. Click "Install"
 
 ## Configuration
@@ -35,6 +37,37 @@ env_vars:
   - name: RAG_EMBEDDING_MODEL
     value: all-MiniLM-L6-v2
 ```
+
+Values of variables whose names contain `KEY`, `TOKEN`, `SECRET`, or `PASSWORD` are redacted in the add-on log.
+
+## Direct HTTPS
+
+Home Assistant's certificate folder is mounted read-only at `/ssl` inside this add-on. To serve HTTPS directly through Uvicorn, set both certificate variables:
+
+```yaml
+port: 3000
+env_vars:
+  - name: UVICORN_SSL_CERTFILE
+    value: /ssl/fullchain.pem
+  - name: UVICORN_SSL_KEYFILE
+    value: /ssl/privkey.pem
+  - name: CORS_ALLOW_ORIGIN
+    value: https://your-domain.example:3000
+```
+
+Replace the domain and port with the public origin used to reach Open WebUI. Both `UVICORN_SSL_CERTFILE` and `UVICORN_SSL_KEYFILE` are required; the add-on fails with a clear error if only one is set or if either file is not readable inside the container.
+
+When the certificate is renewed in Home Assistant's `/ssl` folder, restart this add-on so Uvicorn loads the renewed certificate and key.
+
+## Persistent secret key
+
+Unless `WEBUI_SECRET_KEY` or `WEBUI_SECRET_KEY_FILE` is set explicitly, the add-on sets:
+
+```text
+WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
+```
+
+`/app/backend/data` is the persistent add-on data folder, so the generated secret survives container recreation and add-on updates.
 
 ## Available Environment Variables
 
@@ -78,13 +111,25 @@ env_vars:
 
 Replace `homeassistant.local` with your Home Assistant instance's address if needed.
 
+## Migrating from the upstream add-on
+
+Home Assistant treats an add-on installed from a different repository as a separate add-on with its own empty data folder. Before switching:
+
+1. Create a Home Assistant backup.
+2. Stop the old Open WebUI add-on.
+3. Install this fork, but do not start it yet.
+4. Copy the contents of the old add-on data folder, for example `/addon_configs/<old-slug>_open-webui/`, into the new add-on data folder, `/addon_configs/<new-slug>_open-webui/`.
+5. Configure the fork, start it, and verify users, settings, and HTTPS.
+6. Uninstall the old add-on only after verification.
+
 ## Support
 
 If you have any issues or questions, please visit:
 
 - [Open WebUI Documentation](https://docs.openwebui.com/)
 - [Open WebUI GitHub Repository](https://github.com/open-webui/open-webui)
-- [Add-on GitHub Repository](https://github.com/lindehoff/addon-open-webui)
+- [This fork](https://github.com/fabiocaprarella/addon-open-webui)
+- [Upstream add-on repository](https://github.com/lindehoff/addon-open-webui)
 
 ### Important Configuration Notes
 

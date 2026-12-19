@@ -8,18 +8,25 @@ while IFS= read -r line; do
     [[ -z "$line" ]] && continue  # Skip empty lines
     key="${line%%=*}"
     value="${line#*=}"
-    
-    echo "Setting environment variable: $key=${value@Q}"
+
+    case "$key" in
+        *KEY*|*TOKEN*|*SECRET*|*PASSWORD*)
+            echo "Setting environment variable: $key=<redacted>"
+            ;;
+        *)
+            echo "Setting environment variable: $key=${value@Q}"
+            ;;
+    esac
     export "$key"="$value"
 done < <(
     < "$INPUT_FILE" jq -r \
     '(
-        to_entries[] | 
-        select(.key != "env_vars") | 
+        to_entries[] |
+        select(.key != "env_vars") |
         "\(.key)=\(.value | tostring)"
     ),
     (
-        .env_vars[]? | 
+        .env_vars[]? |
         "\(.name)=\(.value | tostring)"
     )'
 )
@@ -35,6 +42,32 @@ if [ -n "${port:-}" ]; then
     export WEBUI_PORT="${WEBUI_PORT:-$port}"
     export OPEN_WEBUI_PORT="${OPEN_WEBUI_PORT:-$port}"
     echo "Using port: ${PORT} (WEBUI_PORT=${WEBUI_PORT}, OPEN_WEBUI_PORT=${OPEN_WEBUI_PORT})"
+fi
+
+# Persist the generated secret key in the add-on data folder. Upstream
+# otherwise writes .webui_secret_key in the container working directory,
+# which is lost when the container is recreated.
+if [ -z "${WEBUI_SECRET_KEY:-}" ] && [ -z "${WEBUI_SECRET_KEY_FILE:-}" ]; then
+    export WEBUI_SECRET_KEY_FILE="/app/backend/data/.webui_secret_key"
+    echo "Using persistent WEBUI_SECRET_KEY_FILE: ${WEBUI_SECRET_KEY_FILE}"
+fi
+
+# Direct HTTPS through Uvicorn requires both certificate and key. Fail with a
+# clear message instead of letting Uvicorn report a bare FileNotFoundError.
+if [ -n "${UVICORN_SSL_CERTFILE:-}" ] || [ -n "${UVICORN_SSL_KEYFILE:-}" ]; then
+    if [ -z "${UVICORN_SSL_CERTFILE:-}" ] || [ -z "${UVICORN_SSL_KEYFILE:-}" ]; then
+        echo "ERROR: UVICORN_SSL_CERTFILE and UVICORN_SSL_KEYFILE must both be set for direct HTTPS." >&2
+        exit 1
+    fi
+    if [ ! -r "$UVICORN_SSL_CERTFILE" ]; then
+        echo "ERROR: UVICORN_SSL_CERTFILE is not readable inside the add-on: $UVICORN_SSL_CERTFILE" >&2
+        exit 1
+    fi
+    if [ ! -r "$UVICORN_SSL_KEYFILE" ]; then
+        echo "ERROR: UVICORN_SSL_KEYFILE is not readable inside the add-on: $UVICORN_SSL_KEYFILE" >&2
+        exit 1
+    fi
+    echo "Direct HTTPS enabled with certificate: $UVICORN_SSL_CERTFILE"
 fi
 
 cd /app/backend
