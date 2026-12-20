@@ -36,6 +36,12 @@ hyphen suffix: Home Assistant parses `X.Y.Z-1` as a semver pre-release and
 treats it as *older* than `X.Y.Z`, so the update would never be offered.
 The next Open WebUI bump resets the version to the plain upstream `X.Y.Z`.
 
+Every version bump adds an entry at the top of
+`open-webui/CHANGELOG.md` under a `## [X.Y.Z] - YYYY-MM-DD` heading;
+Home Assistant shows that file as the update changelog.
+`tests/check_fork.py` fails when the current add-on version has no
+changelog entry.
+
 ## Updating Open WebUI
 
 Renovate (see `renovate.json5`) opens a grouped pull request bumping
