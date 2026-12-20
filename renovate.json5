@@ -1,12 +1,24 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // Fork maintenance policy (see MAINTENANCE.md):
+  // Open WebUI updates arrive as pull requests and are merged by a human
+  // after CI passes. Nothing automerges: this add-on is exposed to the
+  // internet and Open WebUI database migrations can be irreversible.
   extends: [
     'config:recommended',
     ':dependencyDashboard',
     ':semanticCommits',
-    ':automergeAll',
     ':enablePreCommit',
   ],
+  labels: ['dependencies'],
+  // Let a fresh Open WebUI release soak before proposing it, unless it is a
+  // security fix, which Renovate flags through vulnerability alerts.
+  minimumReleaseAge: '2 days',
+  vulnerabilityAlerts: {
+    enabled: true,
+    labels: ['security'],
+    minimumReleaseAge: null,
+  },
   customManagers: [
     {
       customType: 'regex',
@@ -38,8 +50,6 @@
       matchManagers: [
         'pre-commit',
       ],
-      automerge: true,
-      automergeType: 'branch',
       semanticCommitType: 'chore',
     },
     {
@@ -50,7 +60,9 @@
       semanticCommitType: 'feat',
       semanticCommitScope: 'openui',
       commitBody: 'Release notes: {{{releaseNotes}}}',
+      // Group the config.yaml and build.yaml bumps into one PR so the
+      // add-on version and the image tag can never drift apart.
+      groupName: 'open-webui',
     },
   ],
-  minimumReleaseAge: '4 hours',
 }
