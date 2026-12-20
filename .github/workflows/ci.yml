@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  invariants:
+    name: Fork invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check SSL-fork invariants and version consistency
+        run: python3 tests/check_fork.py
+      - name: Shell syntax
+        run: bash -n open-webui/run.sh open-webui/healthcheck.sh
+
+  smoke:
+    name: Container smoke test (HTTPS)
+    runs-on: ubuntu-latest
+    needs: invariants
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build add-on image (amd64)
+        run: |
+          version="$(grep -E '^version:' open-webui/config.yaml | sed -E 's/version:[[:space:]]*"?([^"]+)"?/\1/')"
+          upstream="$(echo "$version" | cut -d. -f1-3)"
+          echo "Building against Open WebUI v${upstream}"
+          docker build \
+            --build-arg "BUILD_FROM=ghcr.io/open-webui/open-webui:v${upstream}" \
+            -t addon-open-webui:ci open-webui
+
+      - name: Prepare options, data and a throwaway certificate
+        run: |
+          mkdir -p /tmp/owui-data /tmp/owui-ssl /tmp/owui-options
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /tmp/owui-ssl/privkey.pem \
+            -out /tmp/owui-ssl/fullchain.pem \
+            -days 1 -subj "/CN=localhost" >/dev/null 2>&1
+          cat > /tmp/owui-options/options.json <<'JSON'
+          {
+            "port": 8080,
+            "env_vars": [
+              {"name": "UVICORN_SSL_CERTFILE", "value": "/ssl/fullchain.pem"},
+              {"name": "UVICORN_SSL_KEYFILE", "value": "/ssl/privkey.pem"},
+              {"name": "CORS_ALLOW_ORIGIN", "value": "https://127.0.0.1:18080"},
+              {"name": "ENABLE_SIGNUP", "value": "false"}
+            ]
+          }
+          JSON
+
+      - name: Start add-on container
+        run: |
+          docker run -d --name owui-ci \
+            -p 127.0.0.1:18080:8080 \
+            -v /tmp/owui-options/options.json:/data/options.json:ro \
+            -v /tmp/owui-data:/app/backend/data \
+            -v /tmp/owui-ssl:/ssl:ro \
+            addon-open-webui:ci
+
+      - name: Wait for HTTPS /health
+        run: |
+          for i in $(seq 1 60); do
+            if curl -kfsS https://127.0.0.1:18080/health | grep -q '"status":true'; then
+              echo "HTTPS health check passed after $((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Open WebUI did not become healthy over HTTPS in time"
+          docker logs owui-ci || true
+          exit 1
+
+      - name: Plain HTTP must not serve Open WebUI
+        run: |
+          if curl -fsS --max-time 5 http://127.0.0.1:18080/health; then
+            echo "Plain HTTP unexpectedly answered on the HTTPS port"
+            exit 1
+          fi
+          echo "Plain HTTP correctly refused"
+
+      - name: Container logs
+        if: always()
+        run: docker logs owui-ci || true
+
+      - name: Clean up
+        if: always()
+        run: docker rm -f owui-ci || true
