@@ -34,6 +34,7 @@ build = read("open-webui/build.yaml")
 dockerfile = read("open-webui/Dockerfile")
 run_sh = read("open-webui/run.sh")
 healthcheck = read("open-webui/healthcheck.sh")
+changelog = read("open-webui/CHANGELOG.md")
 
 # The add-on version is the Open WebUI version, optionally followed by a
 # fourth numeric component for fork-only revisions (0.14.3.1). A hyphen
@@ -88,6 +89,13 @@ require("UVICORN_SSL_CERTFILE" in healthcheck and "https" in healthcheck,
 require("/health" in healthcheck, "healthcheck.sh: must probe /health")
 require("healthcheck.sh" in dockerfile and "HEALTHCHECK" in dockerfile,
         "Dockerfile: custom healthcheck is not wired up")
+
+# The current add-on version must have a changelog entry; Home Assistant
+# shows open-webui/CHANGELOG.md as the update changelog.
+require(
+    f"## [{addon_version}]" in changelog,
+    f"CHANGELOG.md: no entry for add-on version {addon_version}",
+)
 
 if errors:
     print("Fork invariant checks FAILED:")
