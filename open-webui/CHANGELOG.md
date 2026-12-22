@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/fabiocaprarella/addon-open-webui/compare/v1.0.0...v1.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ci:** disable semantic-release issue comments ([#17](https://github.com/fabiocaprarella/addon-open-webui/issues/17)) ([2b7ec13](https://github.com/fabiocaprarella/addon-open-webui/commit/2b7ec139bdee5adc0701ac772103db6d01bb9f1f))
+
 # 1.0.0 (2026-12-22)
 
 
