@@ -1,4 +1,8 @@
-# Open WebUI Addon for Home Assistant
+# Open WebUI Add-on for Home Assistant (SSL fork)
+
+This fork adds direct HTTPS support: Home Assistant's `/ssl` folder is
+mounted read-only so Open WebUI can serve TLS itself through Uvicorn.
+See [DOCS.md](DOCS.md) for the full HTTPS configuration example.
 
 This add-on provides [Open WebUI](https://openwebui.com) for Home Assistant, an extensible, self-hosted interface for AI that adapts to your workflow, all while operating entirely offline.
 
