@@ -1,0 +1,39 @@
+# GitHub-native dependency updates (see MAINTENANCE.md).
+# Replaces Renovate: Dependabot covers GitHub Actions and pre-commit
+# hooks; the Open WebUI version bump is handled by
+# .github/workflows/open-webui-update.yml because Dependabot has no
+# custom regex managers. Nothing automerges.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 2
