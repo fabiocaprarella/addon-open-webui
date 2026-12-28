@@ -1,0 +1,91 @@
+name: Open WebUI update check
+
+# GitHub-native replacement for Renovate's custom managers: Dependabot
+# cannot watch the Open WebUI version in config.yaml/build.yaml, so this
+# scheduled workflow does it with scripts/check_open_webui_update.py and
+# opens a pull request. Nothing automerges; a human merges after CI.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report, do not open a pull request"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: open-webui-update
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for a new Open WebUI release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check latest stable release
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python3 scripts/check_open_webui_update.py --dry-run
+          else
+            python3 scripts/check_open_webui_update.py
+          fi
+
+      - name: Verify fork invariants on the bumped tree
+        if: steps.check.outputs.updated == 'true' && inputs.dry_run != true
+        run: python3 tests/check_fork.py
+
+      - name: Open pull request
+        if: steps.check.outputs.updated == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          CURRENT: ${{ steps.check.outputs.current }}
+          RELEASE_URL: ${{ steps.check.outputs.release_url }}
+          REASON: ${{ steps.check.outputs.reason }}
+        run: |
+          branch="chore/open-webui-${LATEST}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            echo "Branch $branch already exists, nothing to do."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add open-webui/config.yaml open-webui/build.yaml open-webui/CHANGELOG.md
+          git commit -m "feat(openui): update Open WebUI to v${LATEST}" \
+            -m "Release notes: ${RELEASE_URL}"
+          git push origin "$branch"
+          gh label create dependencies --color 0366d6 \
+            --description "Dependency updates" 2>/dev/null || true
+          cat > /tmp/pr-body.md <<EOF
+          Automated bump from Open WebUI v${CURRENT} to v${LATEST} (${REASON}).
+
+          Release notes: ${RELEASE_URL}
+
+          Before merging:
+          - [ ] CI green (invariants + HTTPS smoke test)
+          - [ ] Release notes checked for database migrations, authentication and API-key changes
+          - [ ] Home Assistant backup taken before updating the add-on
+          EOF
+          gh pr create \
+            --title "feat(openui): update Open WebUI to v${LATEST}" \
+            --body-file /tmp/pr-body.md \
+            --label dependencies \
+            --base chore/github-native-updates \
+            --head "$branch"
+          # Pull requests opened with GITHUB_TOKEN do not trigger other
+          # workflows, so start CI explicitly on the new branch. Its
+          # checks attach to the branch head commit and show on the PR.
+          gh workflow run ci.yml --ref "$branch"
