@@ -120,3 +120,9 @@ recorded here, it is not done.
   do not trigger workflows). The Renovate GitHub App must be
   uninstalled from the repository after this change merges, otherwise
   it opens an onboarding pull request.
+
+- **2026-12-28 — Repository showcase cleanup.** The root `README.md`
+  was rewritten for this fork (it still carried upstream badges, links
+  and an install button pointing at the upstream repository), the
+  committed `.DS_Store` was removed and `.gitignore` added, and
+  `open-webui/README.md` now states the SSL difference up front.
