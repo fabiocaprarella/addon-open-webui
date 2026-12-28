@@ -1,37 +1,45 @@
 name: Release
+
+# GitHub-native release: when the add-on version in config.yaml reaches
+# main and has no tag yet, publish a GitHub release for it with notes
+# taken from open-webui/CHANGELOG.md. The add-on version equals the
+# Open WebUI version it ships (see MAINTENANCE.md); there is no
+# separate semantic-release numbering anymore.
+
 on:
   push:
     branches:
       - main
+    paths:
+      - open-webui/config.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
-    name: Release
+    name: Publish GitHub release for the add-on version
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-    environment: sem_ver
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 'lts/*'
-          
-      - name: Install dependencies
-        run: |
-          npm install -g semantic-release
-          npm install -g @semantic-release/changelog
-          npm install -g @semantic-release/git
-          
-      - name: Semantic Release
-        uses: cycjimmy/semantic-release-action@v8.1.4
+      - uses: actions/checkout@v7
+
+      - name: Create release if the version is untagged
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="$(grep -E '^version:' open-webui/config.yaml | sed -E 's/version:[[:space:]]*"?([^"]+)"?/\1/')"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, nothing to do."
+            exit 0
+          fi
+          python3 scripts/release_notes.py "$version" > /tmp/release-notes.md
+          gh release create "$tag" \
+            --target "$GITHUB_SHA" \
+            --title "Open WebUI ${version} (SSL fork)" \
+            --notes-file /tmp/release-notes.md
