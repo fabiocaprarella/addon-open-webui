@@ -44,14 +44,21 @@ changelog entry.
 
 ## Updating Open WebUI
 
-Renovate (see `renovate.json5`) opens a grouped pull request bumping
-`config.yaml` and `build.yaml` together. Policy:
+Only GitHub-native automation is used; no third-party update service.
+Dependabot (`.github/dependabot.yml`) watches GitHub Actions and
+pre-commit hooks. Dependabot has no custom regex managers, so the
+Open WebUI version itself is watched by
+`.github/workflows/open-webui-update.yml`: daily it runs
+`scripts/check_open_webui_update.py`, which bumps `config.yaml`,
+`build.yaml` and `CHANGELOG.md` together and opens a pull request.
+Policy:
 
 - **Patch releases**: merge after CI is green, once the release is at
-  least 2 days old (Renovate's `minimumReleaseAge`).
+  least 2 days old (the script's soak period).
 - **Minor/major releases**: read the Open WebUI release notes first,
   especially database migrations, authentication and API-key changes.
-- **Security fixes**: fast-track; do not wait for the soak period.
+- **Security fixes**: fast-track; the script skips the soak when the
+  release notes mention security fixes.
 - Nothing automerges. A human merges every update.
 
 Before updating the add-on in Home Assistant, take a backup. Open WebUI
@@ -87,3 +94,29 @@ fork delta piece by piece.
 2. **Container smoke test** — builds the add-on image for amd64, starts it
    with a throwaway certificate mounted at `/ssl`, and requires
    `GET /health` to answer over HTTPS while plain HTTP is refused.
+
+## Keeping this file current
+
+This file is the fork's maintenance logbook. Every change to how the
+fork is maintained — automation, update policy, versioning, CI, release
+process, or the fork delta itself — must update this file in the same
+pull request, describing what changed and why. If a change is not
+recorded here, it is not done.
+
+### Maintenance changes
+
+- **2026-12-28 — Renovate removed, GitHub-native automation only.**
+  `renovate.json5`, the `renovatebot/pre-commit-hooks` hook and the
+  `# renovate:` comments in `config.yaml`/`build.yaml` were removed so
+  the fork does not depend on a third-party service that could become
+  paid. Dependabot (`.github/dependabot.yml`) now watches GitHub
+  Actions (weekly, grouped, 3-day cooldown) and pre-commit hooks
+  (monthly, grouped, 7-day cooldown). The Open WebUI version bump,
+  which Dependabot cannot express, is handled by
+  `.github/workflows/open-webui-update.yml` +
+  `scripts/check_open_webui_update.py` (daily check, 2-day soak,
+  security releases fast-tracked, pull request opened for a human
+  merge, CI dispatched explicitly because `GITHUB_TOKEN` pull requests
+  do not trigger workflows). The Renovate GitHub App must be
+  uninstalled from the repository after this change merges, otherwise
+  it opens an onboarding pull request.
