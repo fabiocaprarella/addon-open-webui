@@ -83,7 +83,7 @@ jobs:
             --title "feat(openui): update Open WebUI to v${LATEST}" \
             --body-file /tmp/pr-body.md \
             --label dependencies \
-            --base chore/github-native-updates \
+            --base main \
             --head "$branch"
           # Pull requests opened with GITHUB_TOKEN do not trigger other
           # workflows, so start CI explicitly on the new branch. Its
