@@ -126,3 +126,22 @@ recorded here, it is not done.
   and an install button pointing at the upstream repository), the
   committed `.DS_Store` was removed and `.gitignore` added, and
   `open-webui/README.md` now states the SSL difference up front.
+
+## Releases
+
+`.github/workflows/release.yml` is GitHub-native: when a new add-on
+version in `config.yaml` reaches `main`, it publishes a GitHub release
+tagged `vX.Y.Z` with notes extracted from `open-webui/CHANGELOG.md` by
+`scripts/release_notes.py`. There is no separate release numbering:
+the add-on version is the Open WebUI version, and the changelog is the
+single source of truth. A manual `workflow_dispatch` run publishes the
+current version if its tag is missing.
+
+- **2026-12-28 — semantic-release removed, changelog cleaned up.**
+  The inherited semantic-release setup (third-party action, unpinned
+  global npm installs, its own 1.0.x numbering colliding with the
+  add-on version) was replaced by the GitHub-native release workflow
+  above; `release.config.js` and `.github/changelog-template.hbs` were
+  deleted. `open-webui/CHANGELOG.md` shrank from 1616 lines to the
+  fork's own entries plus a link to the upstream history, which Home
+  Assistant no longer has to render as the update changelog.
